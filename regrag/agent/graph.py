@@ -46,6 +46,11 @@ def build_graph(c: Components | None = None, max_retries: int = config.MAX_RETRI
                 "trace": s["trace"] + [f"web_search({len(hits)} hits)"]}
 
     def generate(s: State) -> State:
+        # After a failed grounding check, retry with the strict prompt (short, every line cited)
+        # instead of repeating the same prompt, which would give the same unsupported answer.
+        if s.get("verdict") == "hallucinated" and c.generate_strict is not None:
+            return {"generation": c.generate_strict(s["original_question"], s["documents"]),
+                    "trace": s["trace"] + ["generate(strict)"]}
         return {"generation": c.generate(s["original_question"], s["documents"]),
                 "trace": s["trace"] + ["generate"]}
 

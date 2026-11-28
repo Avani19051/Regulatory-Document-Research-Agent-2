@@ -70,3 +70,14 @@ def test_parse_yes_no_is_lenient():
     assert not parse_yes_no('{"relevant": false}')
     assert not parse_yes_no("The passage is not relevant.")
     assert parse_yes_no("Yes, there is no conflict with the question.")
+
+
+def test_hallucination_retry_uses_strict_prompt():
+    calls = []
+    c = fake(grounded=(False, True))
+    c.generate = lambda q, docs: calls.append("normal") or "long answer"
+    c.generate_strict = lambda q, docs: calls.append("strict") or "short cited answer [1]"
+    r = run("q", build_graph(c))
+    assert calls == ["normal", "strict"]
+    assert r["answer"] == "short cited answer [1]" and r["verdict"] == "ok"
+    assert "generate(strict)" in r["trace"]

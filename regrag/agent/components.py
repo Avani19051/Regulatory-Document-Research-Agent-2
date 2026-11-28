@@ -14,7 +14,9 @@ from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 
 from regrag import config
-from regrag.prompts import ANSWER, GRADE_ANSWERS, GRADE_DOCUMENT, GRADE_GROUNDED, REWRITE
+from regrag.prompts import (
+    ANSWER, GRADE_ANSWERS, GRADE_DOCUMENT, GRADE_GROUNDED, REWRITE, STRICT_ANSWER,
+)
 from regrag.store import format_docs
 
 
@@ -27,6 +29,8 @@ class Components:
     answers_question: Callable[[str, str], bool]
     rewrite: Callable[[str], str]
     web_search: Callable[[str], list[Document]]
+    # used for the retry after a failed grounding check; falls back to `generate` if None
+    generate_strict: Callable[[str, list[Document]], str] | None = None
 
 
 YES = {"yes", "y", "true", "1", "relevant", "grounded", "correct"}
@@ -103,6 +107,7 @@ def default_components() -> Components:
     judge = chat(json_mode=True) | StrOutputParser()
     answer_chain = ANSWER | llm | StrOutputParser()
     rewrite_chain = REWRITE | llm | StrOutputParser()
+    strict_chain = STRICT_ANSWER | llm | StrOutputParser()
 
     def web_search(query: str) -> list[Document]:
         if not config.TAVILY_API_KEY:
@@ -131,4 +136,7 @@ def default_components() -> Components:
         ),
         rewrite=lambda q: rewrite_chain.invoke({"question": q}).strip().strip('"'),
         web_search=web_search,
+        generate_strict=lambda q, docs: strict_chain.invoke(
+            {"question": q, "context": format_docs(docs)}
+        ),
     )

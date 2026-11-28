@@ -62,3 +62,21 @@ REWRITE = ChatPromptTemplate.from_messages([
      "Return only the rewritten query, nothing else."),
     ("human", "{question}"),
 ])
+
+
+# Used when the previous answer failed the grounding check: shorter, every sentence cited,
+# nothing that is not literally in the sources.
+STRICT_ANSWER = ChatPromptTemplate.from_messages([
+    ("system",
+     "You are a compliance research assistant. Your previous answer included claims that are NOT "
+     "in the sources, so it was rejected. Write a new, shorter answer:\n"
+     "- At most 4 short sentences or bullet points.\n"
+     "- Use ONLY facts written in the numbered context. Copy numbers and amounts exactly.\n"
+     "- End every sentence or bullet with its source number, like [1] or [2].\n"
+     "- Leave out anything you cannot cite, even if you believe it is true. No general advice, "
+     "no 'subject to change' remarks.\n"
+     "- If the context does not answer the question, reply only: "
+     "\"I could not find this in the provided documents.\"\n\n"
+     "Context:\n{context}"),
+    ("human", "{question}"),
+])
