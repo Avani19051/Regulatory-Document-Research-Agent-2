@@ -95,5 +95,6 @@ Found by running the agent with `llama3.2:1b`; each one has a regression test in
 | F4 | Retrying with the same prompt reproduced the same unsupported answer | Retry uses a strict prompt: short, every line cited, drop anything uncitable |
 | F5 | The judge rejected a fully supported answer | Exact number check: all figures found in sources -> grounded |
 | F6 | Invented figures (e.g. "Cooperative banks: Rs 50 crore") | Any figure not in the sources -> not grounded, even if the LLM judge says yes |
+| F9 | The model copied a source link into its answer; digits in the URL were treated as invented figures | Links and copied "(source, page N)" labels are ignored by the number check |
 
 Try the real failing questions against your local models: `python -m eval.smoke`.

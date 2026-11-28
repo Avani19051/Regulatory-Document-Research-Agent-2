@@ -168,3 +168,22 @@ def test_f8_no_sources_ends_cleanly():
     )
     r = run("What is the minimum capital requirement for a bank?", build_graph(c))
     assert r["verdict"] == "no_sources" and "could not find" in r["answer"]
+
+
+# F9. The model copied the source link into its answer ("[1] (source: https://www.ecfr.gov/...
+#     /part-217)"); the digits in the URL were treated as figures, so a correct answer was flagged
+#     as hallucinated and the agent gave up.
+def test_f9_digits_in_links_are_not_figures():
+    web = [Document(page_content="The minimum common equity requirement is 4.5 percent of risk-weighted assets.",
+                    metadata={"source": "https://www.ecfr.gov/current/title-12/part-217"})]
+    answer = ("The minimum capital requirement is 4.5 percent of risk-weighted assets, as stated in [1] "
+              "(source: https://www.ecfr.gov/current/title-12/part-217).")
+    assert numbers(answer) == {"4.5"}
+    assert hybrid_grounded(False, web, answer)
+
+
+def test_f9_page_labels_copied_from_context_are_not_hallucinations():
+    pdf = [Document(page_content="Breaches must be reported within 72 hours.",
+                    metadata={"source": "dpdp_rules.pdf", "page": 11})]
+    assert hybrid_grounded(False, pdf, "Within 72 hours [1] (source: dpdp_rules.pdf, page 12).")
+    assert not hybrid_grounded(True, pdf, "Within 48 hours [1] (source: dpdp_rules.pdf, page 12).")

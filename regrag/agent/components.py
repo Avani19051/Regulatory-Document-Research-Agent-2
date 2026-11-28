@@ -106,13 +106,14 @@ def hybrid_relevance(llm_says_yes, question, passage, min_overlap=2):
 
 CITATION = re.compile(r"\[\d+\]")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+URL = re.compile(r"https?://\S+|www\.\S+")
 
 
 def numbers(text):
     """Figures in a text, normalised: '₹1,000' -> '1000', '9.0%' -> '9', '1,00,000' -> '100000'.
     Citation markers like [1] are ignored."""
     out = set()
-    for raw in NUMBER.findall(CITATION.sub(" ", text or "")):
+    for raw in NUMBER.findall(CITATION.sub(" ", URL.sub(" ", text or ""))):
         n = raw.replace(",", "").rstrip(".")
         if "." in n:
             n = n.rstrip("0").rstrip(".")
@@ -122,7 +123,10 @@ def numbers(text):
 
 
 def unsupported_numbers(generation, docs):
-    source_text = " ".join(d.page_content for d in docs)
+    # the model may also repeat the "(source: file, page N)" labels it was shown
+    labels = [f"{d.metadata.get('source', '')} page {d.metadata['page'] + 1}" if "page" in d.metadata
+              else str(d.metadata.get("source", "")) for d in docs]
+    source_text = " ".join(d.page_content for d in docs) + " " + " ".join(labels)
     return numbers(generation) - numbers(source_text)
 
 
