@@ -10,27 +10,48 @@ ANSWER = ChatPromptTemplate.from_messages([
     ("human", "{question}"),
 ])
 
+# Graders. Small local models tend to copy the last example they see, so each prompt shows a
+# worked example of both verdicts (ending on "yes") and asks the question before showing the text.
 GRADE_DOCUMENT = ChatPromptTemplate.from_messages([
     ("system",
-     "You check whether a retrieved passage is relevant to a user's question about regulations. "
-     "It is relevant if it mentions the topic of the question or contains keywords or meaning "
-     "that could help answer it, even partly. This is a loose filter to drop clearly off-topic "
-     'passages: when unsure, answer yes. Reply with JSON only: {{"score": "yes"}} or {{"score": "no"}}.'),
-    ("human", "Passage:\n{document}\n\nQuestion: {question}"),
+     "You are a grader. Decide if a passage is relevant to a question about regulations. "
+     "Relevant means the passage talks about the same topic as the question, even if it does not "
+     "fully answer it. Only say no if the passage is about a clearly different topic. "
+     'Reply with JSON only, in the form {{"score": "yes"}} or {{"score": "no"}}.'),
+    ("human", "Question: What is the penalty for late filing?\n\nPassage:\n"
+              "Section 9 - Office hours. The registry is open from 9am to 5pm on weekdays."),
+    ("ai", '{{"score": "no"}}'),
+    ("human", "Question: When must the annual return be filed?\n\nPassage:\n"
+              "Section 4 - Annual Return. Every company shall file its annual return within 60 days "
+              "of the annual general meeting."),
+    ("ai", '{{"score": "yes"}}'),
+    ("human", "Question: {question}\n\nPassage:\n{document}"),
 ])
 
 GRADE_GROUNDED = ChatPromptTemplate.from_messages([
     ("system",
-     "You check whether an answer is fully supported by the given facts. "
-     "Every claim in the answer must be backed by the facts. "
-     'Reply with JSON only: {{"score": "yes"}} if grounded, {{"score": "no"}} if not.'),
+     "You are a grader. Decide if an answer is supported by the given facts: every claim in the "
+     "answer must appear in, or follow directly from, the facts. "
+     'Reply with JSON only, in the form {{"score": "yes"}} or {{"score": "no"}}.'),
+    ("human", "Facts:\n[1] Returns must be filed within 60 days.\n\n"
+              "Answer:\nReturns must be filed within 30 days and a fine of INR 1 lakh applies."),
+    ("ai", '{{"score": "no"}}'),
+    ("human", "Facts:\n[1] Returns must be filed within 60 days.\n\n"
+              "Answer:\nReturns must be filed within 60 days [1]."),
+    ("ai", '{{"score": "yes"}}'),
     ("human", "Facts:\n{context}\n\nAnswer:\n{generation}"),
 ])
 
 GRADE_ANSWERS = ChatPromptTemplate.from_messages([
     ("system",
-     "You check whether an answer actually resolves the user's question. "
-     'Reply with JSON only: {{"score": "yes"}} or {{"score": "no"}}.'),
+     "You are a grader. Decide if an answer actually responds to the question that was asked. "
+     'Reply with JSON only, in the form {{"score": "yes"}} or {{"score": "no"}}.'),
+    ("human", "Question: When must the return be filed?\n\n"
+              "Answer:\nThe registry is open on weekdays."),
+    ("ai", '{{"score": "no"}}'),
+    ("human", "Question: When must the return be filed?\n\n"
+              "Answer:\nWithin 60 days of the annual general meeting [1]."),
+    ("ai", '{{"score": "yes"}}'),
     ("human", "Question: {question}\n\nAnswer:\n{generation}"),
 ])
 

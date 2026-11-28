@@ -68,9 +68,8 @@ def build_graph(c: Components | None = None, max_retries: int = config.MAX_RETRI
         return {"question": c.rewrite(s["question"]), "trace": s["trace"] + ["rewrite_query"]}
 
     def after_doc_grading(s: State) -> Literal["generate", "web_search"]:
-        if s["documents"] or s.get("web_used"):
-            return "generate"
-        return "web_search"
+        # No relevant local chunks -> search the web with the current (possibly rewritten) question.
+        return "generate" if s["documents"] else "web_search"
 
     def after_answer_grading(s: State) -> Literal["generate", "rewrite_query", "__end__"]:
         return {"hallucinated": "generate", "off_target": "rewrite_query"}.get(s["verdict"], END)
