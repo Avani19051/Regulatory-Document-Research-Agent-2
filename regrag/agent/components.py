@@ -98,6 +98,45 @@ def hybrid_relevance(llm_says_yes, question, passage, min_overlap=2):
     return llm_says_yes or keyword_overlap(question, passage) >= min_overlap
 
 
+
+# --- Number check for grounding --------------------------------------------------------------
+# In regulatory answers the dangerous hallucinations are wrong figures (deadlines, amounts,
+# ratios). Small judges (llama3.2:1b) both reject supported answers and accept invented numbers,
+# so every figure in the answer is checked against the sources, exactly.
+
+CITATION = re.compile(r"\[\d+\]")
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def numbers(text):
+    """Figures in a text, normalised: '₹1,000' -> '1000', '9.0%' -> '9', '1,00,000' -> '100000'.
+    Citation markers like [1] are ignored."""
+    out = set()
+    for raw in NUMBER.findall(CITATION.sub(" ", text or "")):
+        n = raw.replace(",", "").rstrip(".")
+        if "." in n:
+            n = n.rstrip("0").rstrip(".")
+        if n:
+            out.add(n)
+    return out
+
+
+def unsupported_numbers(generation, docs):
+    source_text = " ".join(d.page_content for d in docs)
+    return numbers(generation) - numbers(source_text)
+
+
+def hybrid_grounded(llm_says_yes, docs, generation):
+    """Grounding verdict = LLM judge + exact number check.
+    - any figure in the answer that is not in the sources  -> NOT grounded (even if the LLM said yes)
+    - the answer has figures and all of them are in sources -> grounded (even if the LLM said no)
+    - no figures in the answer                               -> trust the LLM judge"""
+    figures = numbers(generation)
+    if not figures:
+        return llm_says_yes
+    return not unsupported_numbers(generation, docs)
+
+
 def default_components() -> Components:
     from regrag.llm import chat
     from regrag.store import retriever
@@ -128,8 +167,10 @@ def default_components() -> Components:
             d.page_content,
         ),
         generate=lambda q, docs: answer_chain.invoke({"question": q, "context": format_docs(docs)}),
-        is_grounded=lambda docs, g: parse_yes_no(
-            (GRADE_GROUNDED | judge).invoke({"context": format_docs(docs), "generation": g})
+        is_grounded=lambda docs, g: hybrid_grounded(
+            parse_yes_no((GRADE_GROUNDED | judge).invoke({"context": format_docs(docs), "generation": g})),
+            docs,
+            g,
         ),
         answers_question=lambda q, g: parse_yes_no(
             (GRADE_ANSWERS | judge).invoke({"question": q, "generation": g})

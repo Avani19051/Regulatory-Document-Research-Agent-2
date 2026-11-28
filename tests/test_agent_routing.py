@@ -1,7 +1,7 @@
-"""Offline tests for the Stage 2 graph's routing. No Ollama or Tavily needed: every model call is faked."""
+"""Offline tests for the Stage 2 graph's general routing. No Ollama or Tavily needed: every model call is faked."""
 from langchain_core.documents import Document
 
-from regrag.agent.components import Components, parse_yes_no
+from regrag.agent.components import Components
 from regrag.agent.graph import build_graph, run
 
 DOC = Document(page_content="Breaches must be reported within 72 hours.", metadata={"source": "reg.md"})
@@ -56,28 +56,3 @@ def test_no_sources_anywhere():
     assert r["verdict"] == "no_sources"
     assert "could not find" in r["answer"]
 
-
-def test_parse_yes_no_is_lenient():
-    assert parse_yes_no('{"score": "yes"}')
-    assert not parse_yes_no('{"score": "no"}')
-    assert parse_yes_no("Yes, it is relevant")
-    assert not parse_yes_no("nope")
-    # formats small models actually produce
-    assert parse_yes_no('{"relevant": true}')
-    assert parse_yes_no('{"score": "Yes"}')
-    assert parse_yes_no('{"score": 1}')
-    assert parse_yes_no('{"answer": "yes, it mentions breach timelines"}')
-    assert not parse_yes_no('{"relevant": false}')
-    assert not parse_yes_no("The passage is not relevant.")
-    assert parse_yes_no("Yes, there is no conflict with the question.")
-
-
-def test_hallucination_retry_uses_strict_prompt():
-    calls = []
-    c = fake(grounded=(False, True))
-    c.generate = lambda q, docs: calls.append("normal") or "long answer"
-    c.generate_strict = lambda q, docs: calls.append("strict") or "short cited answer [1]"
-    r = run("q", build_graph(c))
-    assert calls == ["normal", "strict"]
-    assert r["answer"] == "short cited answer [1]" and r["verdict"] == "ok"
-    assert "generate(strict)" in r["trace"]
