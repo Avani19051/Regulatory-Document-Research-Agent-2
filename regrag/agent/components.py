@@ -29,12 +29,69 @@ class Components:
     web_search: Callable[[str], list[Document]]
 
 
+YES = {"yes", "y", "true", "1", "relevant", "grounded", "correct"}
+NO = {"no", "n", "false", "0", "irrelevant", "not relevant", "not grounded", "incorrect"}
+
+
 def parse_yes_no(text: str) -> bool:
-    """Read a {"score": "yes"|"no"} verdict; small local models are sometimes messy, so be lenient."""
+    """Read a yes/no verdict. Small local models (e.g. llama3.2:1b) often ignore the exact format:
+    they use other keys ({"relevant": true}), booleans, or prose, so accept all of those."""
+    t = (text or "").strip()
     try:
-        return str(json.loads(text).get("score", "")).strip().lower() == "yes"
-    except (json.JSONDecodeError, AttributeError):
-        return bool(re.search(r"\byes\b", text, re.IGNORECASE))
+        data = json.loads(t)
+    except json.JSONDecodeError:
+        data = None
+    if isinstance(data, dict):
+        values = [data["score"]] if "score" in data else list(data.values())
+    elif data is not None:
+        values = [data]
+    else:
+        values = []
+    for v in values:
+        s = str(v).strip().lower()
+        if v is True or s in YES or s.startswith("yes"):
+            return True
+        if v is False or s in NO or s.startswith("no"):
+            return False
+    low = t.lower().lstrip("\"'{[ ")
+    if low.startswith("yes"):
+        return True
+    if low.startswith("no"):
+        return False
+    if re.search(r"\bnot (relevant|grounded)\b|\bno\b|\bfalse\b", low):
+        return False
+    return bool(re.search(r"\b(yes|true|relevant|grounded)\b", low))
+
+
+STOPWORDS = set(
+    "a an the of to in on for by with from at as is are was were be been must shall should can "
+    "could would will do does did what which who whom when where why how many much within under "
+    "any all each every this that these those it its their there than then and or not no if "
+    "about into per i we you they he she my our your".split()
+)
+
+
+def keywords(text):
+    out = set()
+    for w in re.findall(r"[a-z0-9]+", text.lower()):
+        if w in STOPWORDS or len(w) < 3:
+            continue
+        for suffix in ("ing", "ed", "es", "s"):
+            if w.endswith(suffix) and len(w) - len(suffix) >= 3:
+                w = w[: -len(suffix)]
+                break
+        out.add(w)
+    return out
+
+
+def keyword_overlap(question, passage):
+    return len(keywords(question) & keywords(passage))
+
+
+def hybrid_relevance(llm_says_yes, question, passage, min_overlap=2):
+    """Keep a chunk if the LLM grader says yes OR it shares >= 2 content words with the question.
+    Small local judges (llama3.2:1b) reject obviously relevant text; this is a deterministic safety net."""
+    return llm_says_yes or keyword_overlap(question, passage) >= min_overlap
 
 
 def default_components() -> Components:
@@ -60,8 +117,10 @@ def default_components() -> Components:
 
     return Components(
         retrieve=retr.invoke,
-        grade_document=lambda q, d: parse_yes_no(
-            (GRADE_DOCUMENT | judge).invoke({"question": q, "document": d.page_content})
+        grade_document=lambda q, d: hybrid_relevance(
+            parse_yes_no((GRADE_DOCUMENT | judge).invoke({"question": q, "document": d.page_content})),
+            q,
+            d.page_content,
         ),
         generate=lambda q, docs: answer_chain.invoke({"question": q, "context": format_docs(docs)}),
         is_grounded=lambda docs, g: parse_yes_no(

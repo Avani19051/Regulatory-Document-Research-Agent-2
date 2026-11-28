@@ -62,3 +62,11 @@ def test_parse_yes_no_is_lenient():
     assert not parse_yes_no('{"score": "no"}')
     assert parse_yes_no("Yes, it is relevant")
     assert not parse_yes_no("nope")
+    # formats small models actually produce
+    assert parse_yes_no('{"relevant": true}')
+    assert parse_yes_no('{"score": "Yes"}')
+    assert parse_yes_no('{"score": 1}')
+    assert parse_yes_no('{"answer": "yes, it mentions breach timelines"}')
+    assert not parse_yes_no('{"relevant": false}')
+    assert not parse_yes_no("The passage is not relevant.")
+    assert parse_yes_no("Yes, there is no conflict with the question.")

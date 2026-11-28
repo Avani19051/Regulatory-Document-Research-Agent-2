@@ -13,8 +13,9 @@ ANSWER = ChatPromptTemplate.from_messages([
 GRADE_DOCUMENT = ChatPromptTemplate.from_messages([
     ("system",
      "You check whether a retrieved passage is relevant to a user's question about regulations. "
-     "It is relevant if it contains keywords or meaning that help answer the question. "
-     'Reply with JSON only: {{"score": "yes"}} or {{"score": "no"}}.'),
+     "It is relevant if it mentions the topic of the question or contains keywords or meaning "
+     "that could help answer it, even partly. This is a loose filter to drop clearly off-topic "
+     'passages: when unsure, answer yes. Reply with JSON only: {{"score": "yes"}} or {{"score": "no"}}.'),
     ("human", "Passage:\n{document}\n\nQuestion: {question}"),
 ])
 
